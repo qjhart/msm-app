@@ -1,0 +1,13 @@
+* Initialize Database
+#+PROPERTY: header-args:sql :engine postgresql :cmdline "service=msm" :tangle yes
+
+** Apache AGE
+
+We will try and use Apache AGE for the Thesaurus
+
+ #+BEGIN_SRC sql
+   CREATE EXTENSION age;
+   LOAD 'age';
+   alter database :DBNAME set search_path to public, museum, ag_catalog;
+ #+END_SRC
+
