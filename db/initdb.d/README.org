@@ -1,0 +1,180 @@
+* Initialiation
+#+PROPERTY: header-args:sql :engine postgresql :cmdline "service=msm" :tangle yes
+
+This is done by hand for now, but I hope to move in the generated data here as
+well.
+
+#+begin_src sql
+  \i schema.sql
+  \i import.sql
+\i import_object.sql
+#+end_src
+
+Now, I need a table for importing a single XML record.  From the OAI, I have
+this setup.
+
+#+begin_src sql
+  CREATE TABLE import.via_export (
+    id SERIAL PRIMARY KEY,
+    raw_xml XML,
+    imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+#+end_src
+
+#+RESULTS:
+| CREATE TABLE |
+|--------------|
+
+The previous way this was done was to create new line delimited files from the
+import. Then I could update with this:
+
+
+I think you can do the same thing on the command line with:
+
+#+begin_src bash
+  xmllint --noblanks ../../circle1.xml | sed ':a;N;$!ba;s/\n//' | sed ':a;N;$!ba;s/\n/\&#10;/g' > test1.xml
+#+end_src
+
+Which I think means you can combine them all into one file as in:
+
+#+begin_src bash
+  xml='../../circle1.xml ../../circle2.xml ../../circle3.xml ../../circle4_2000s.xml ../../circle4_2010s.xml ../../circle4_2020s.xml ../../circle4_90s.xml ../../circle4_etc.xml ../../circle4_lt1990.xml ../../circle5.xml'
+  out=test.xmll
+  rm -f $out
+  for i in $xml; do 
+      xmllint --noblanks $i |
+  	sed ':a;N;$!ba;s/\n//' | sed ':a;N;$!ba;s/\n/\&#10;/g' >> $out
+  done
+#+end_src
+
+These are  importable with:
+
+#+begin_src sql
+  truncate import.via_export ;
+  \COPY import.via_export (raw_xml) from 'test.xmll' WITH (format csv, quote E'\036', delimiter E'\037');
+#+end_src
+
+#+RESULTS:
+| TRUNCATE TABLE |
+|----------------|
+| COPY 10        |
+
+#+begin_src sql
+  select id,imported_at from import.via_export;  
+#+end_src
+
+#+RESULTS:
+| id | imported_at                |
+|----+----------------------------|
+|  1 | 2026-12-14 04:55:22.604583 |
+|  2 | 2026-12-14 04:55:22.604583 |
+|  3 | 2026-12-14 04:55:22.604583 |
+|  4 | 2026-12-14 04:55:22.604583 |
+|  5 | 2026-12-14 04:55:22.604583 |
+|  6 | 2026-12-14 04:55:22.604583 |
+|  7 | 2026-12-14 04:55:22.604583 |
+|  8 | 2026-12-14 04:55:22.604583 |
+|  9 | 2026-12-14 04:55:22.604583 |
+| 10 | 2026-12-14 04:55:22.604583 |
+
+
+Then, you can import these all into your database with
+
+#+begin_src sql
+  with a as (select unnest(xpath('//record',raw_xml)) as record from import.via_export),
+  b as ( select import.upsert_object(record) from a)
+  select count(*) from b;
+#+end_src
+
+#+RESULTS:
+| count |
+|-------|
+|  5634 |
+
+And now, we can see those individual records, and their subject terms with, eg
+
+#+begin_src sql
+  with a as (select * from museum.object_subject join museum.term using (term_id ))
+  select term,count(*) from a
+  group by term order by term;
+#+end_src
+
+** FasT Subject Terms
+
+The initial plan is to put a subset of the FaST data; for now labels and broader
+terms, into an Apache AGE database, so that we do some testing on where terms
+exist there.
+
+The way to do this is to import the FaST terms into Apache Jena, and then
+export some CSV files.
+
+Here's an example query(s) that can start us off.
+
+#+begin_src sparPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX fast: <http://id.worldcat.org/fast/>
+PREFIX fast_ont: <http://id.worldcat.org/fast/ontology/1.0/#>
+PREFIX schema: <http://schema.org/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX locs: <http://id.loc.gov/authorities/subjects/>
+PREFIX purl: <http://purl.org/dc/terms/>
+PREFIX wiki: <https://www.wikidata.org/entity/>
+#DESCRIBE ?b WHERE {
+##  VALUES (?name) {("Guillotine")}
+#  ?s schema:name ?name .
+#  ?s skos:broader* ?b .
+#} LIMIT 10
+
+#select ?type (count(*) as ?cnt) WHERE {
+#  ?s rdf:type ?type;
+#     .
+#    } group by (?type) order by (?type)
+
+#DESCRIBE ?d WHERE {
+#  ?d rdf:type <http://rdfs.org/ns/void#Dataset>.
+#}
+  
+#+end_src
+
+You can get the subject terms with:
+
+#+begin_src sparql
+  PREFIX fast_ont: <http://id.worldcat.org/fast/ontology/1.0/#>
+PREFIX schema: <http://schema.org/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX locs: <http://id.loc.gov/authorities/subjects/>
+PREFIX purl: <http://purl.org/dc/terms/>
+PREFIX wiki: <https://www.wikidata.org/entity/>
+SELECT ?id ?prefLabel WHERE {
+#  VALUES (?name) {("Guillotine")}
+#  ?s skos:prefLabel ?name;
+#     skos:broader* ?b .
+  ?b rdf:type schema:Intangible;
+     skos:prefLabel ?prefLabel;
+     purl:identifier ?id;
+}
+#+end_src
+
+
+
+Right now, we can't include alternative terms, just because we don't have
+persistant labels for them.  I'm not sure what to do with those yet.
+
+#+begin_src bash
+  docker run --rm -p 5432:5432 -d --name msm -e POSTGRES_PASSWORD=msm --mount type=bind,src=./tmp/age,dst=/tmp/age localhost/msm-app/db:dirty
+#+end_src
+
+#+begin_src sql
+  select create_graph('fast');
+  select create_vlabel('fast','subject');
+  select load_labels_from_file('fast','subject','sub_v.csv',true);
+#+end_src
+
+#+RESULTS:
+| create_graph          |
+|-----------------------|
+|                       |
+| create_vlabel         |
+|                       |
+| load_labels_from_file |
+|                       |
