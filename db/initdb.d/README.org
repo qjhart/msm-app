@@ -110,30 +110,31 @@ export some CSV files.
 
 Here's an example query(s) that can start us off.
 
-#+begin_src sparPREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX fast: <http://id.worldcat.org/fast/>
-PREFIX fast_ont: <http://id.worldcat.org/fast/ontology/1.0/#>
-PREFIX schema: <http://schema.org/>
-PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-PREFIX locs: <http://id.loc.gov/authorities/subjects/>
-PREFIX purl: <http://purl.org/dc/terms/>
-PREFIX wiki: <https://www.wikidata.org/entity/>
-#DESCRIBE ?b WHERE {
-##  VALUES (?name) {("Guillotine")}
-#  ?s schema:name ?name .
-#  ?s skos:broader* ?b .
-#} LIMIT 10
+#+begin_src sparql
+  PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+  PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+  PREFIX fast: <http://id.worldcat.org/fast/>
+  PREFIX fast_ont: <http://id.worldcat.org/fast/ontology/1.0/#>
+  PREFIX schema: <http://schema.org/>
+  PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+  PREFIX locs: <http://id.loc.gov/authorities/subjects/>
+  PREFIX purl: <http://purl.org/dc/terms/>
+  PREFIX wiki: <https://www.wikidata.org/entity/>
+  #DESCRIBE ?b WHERE {
+  ##  VALUES (?name) {("Guillotine")}
+  #  ?s schema:name ?name .
+  #  ?s skos:broader* ?b .
+  #} LIMIT 10
 
-#select ?type (count(*) as ?cnt) WHERE {
-#  ?s rdf:type ?type;
-#     .
-#    } group by (?type) order by (?type)
+  #select ?type (count(*) as ?cnt) WHERE {
+  #  ?s rdf:type ?type;
+  #     .
+  #    } group by (?type) order by (?type)
 
-#DESCRIBE ?d WHERE {
-#  ?d rdf:type <http://rdfs.org/ns/void#Dataset>.
-#}
-  
+  #DESCRIBE ?d WHERE {
+  #  ?d rdf:type <http://rdfs.org/ns/void#Dataset>.
+  #}
+    
 #+end_src
 
 You can get the subject terms with:
@@ -163,6 +164,8 @@ persistant labels for them.  I'm not sure what to do with those yet.
 #+begin_src bash
   docker run --rm -p 5432:5432 -d --name msm -e POSTGRES_PASSWORD=msm --mount type=bind,src=./tmp/age,dst=/tmp/age localhost/msm-app/db:dirty
 #+end_src
+
+[[https://age.apache.org/age-manual/master/intro/agload.html][Apache AGE loading]] 
 
 #+begin_src sql
   select create_graph('fast');
